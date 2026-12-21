@@ -65,12 +65,16 @@ Feature list and normalization constants come from config.
 - emergency_preemption triggers on V2I messages. Reward and published metrics stay ground truth (tripinfo).
 - Report every baseline/learned result in both modes (v2x, oracle). Full-stack co-simulation is future work.
 
-## Models
-mlp | lstm | cfc | ltc (ncps), identical actor and critic heads.
-- Report parameter count and inference ms (CPU, batch 1) for every model.
-- Recurrent PPO (CleanRL style): reset hidden state at episode start AND at each
-  rollout segment start; store initial hidden state per segment for the update.
-- Sequence minibatches keep time order; never shuffle across time steps.
+## Models (docs/architecture.md, src/models/)
+Two-stream late fusion: traffic MLP encoder + V2X MLP encoder (ambulance, bus: presence, distance, speed,
+lane one-hot, msg_age), each class gated by presence; concat; one core mlp | lstm | cfc | ltc; identical
+actor (phase logits) and critic heads. Build via make_policy(name, obs_dims, action_n, hidden).
+- dt input: ncps cells DO take elapsed time (CfCCell ts, LTCCell elapsed_time). cfc/ltc get the real decision
+  interval (delta_time + yellow/min-green extension) natively, ts shape (B,1) (not via ncps wrappers: they
+  squeeze ts). mlp/lstm get dt as an extra scalar feature.
+- Report parameter count (trainable only) and inference ms for every model.
+- Recurrent PPO (CleanRL style): reset hidden state at episode start AND at each rollout segment start;
+  store initial hidden state per segment. Sequence minibatches keep time order.
 
 ## Metrics and baselines
 Metrics, all from tripinfo XML:
