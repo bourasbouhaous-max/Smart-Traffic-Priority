@@ -1,0 +1,58 @@
+"""Seeded injection of one ambulance (Poisson) and one school bus (inside a window)."""
+import random
+import xml.etree.ElementTree as ET
+
+from src.envs.reward import parse_windows, DAY
+
+
+def load_route_ids(rou_path) -> list:
+    return sorted(r.get("id") for r in ET.parse(rou_path).getroot().iter("route"))
+
+
+def plan_injections(seed: int, route_ids, reward_cfg, env_cfg, t_begin: float, t_end: float) -> list:
+    """Deterministic plan: [{id, type, route, depart}] sorted by depart. Same seed -> same plan."""
+    inj = env_cfg["injection"]
+    rng = random.Random(seed)
+    routes = sorted(route_ids)
+    plan = []
+
+    # Ambulance: Poisson arrivals -> exponential inter-arrival, truncated (rejection) to the horizon.
+    latest = t_end - inj["amb_margin_s"]
+    if latest > t_begin:
+        while True:
+            d = t_begin + rng.expovariate(1.0 / inj["amb_mean_interarrival_s"])
+            if d <= latest:
+                break
+        plan.append({"id": "amb_0", "type": rng.choice(inj["amb_types"]),
+                     "route": rng.choice(routes), "depart": round(d)})
+
+    # School bus: uniform inside the first school window that overlaps the horizon.
+    for a, b in parse_windows(reward_cfg):
+        for k in (0, 1):  # also allow a window on the next day
+            lo, hi = max(a + k * DAY, t_begin), min(b + k * DAY, t_end - inj["bus_margin_s"])
+            if hi > lo:
+                plan.append({"id": "bus_0", "type": rng.choice(inj["bus_types"]),
+                             "route": rng.choice(routes), "depart": round(rng.uniform(lo, hi))})
+                break
+        else:
+            continue
+        break
+
+    return sorted(plan, key=lambda e: (e["depart"], e["id"]))
+
+
+class Injector:
+    """Inserts planned vehicles into a running libsumo simulation."""
+
+    def __init__(self, plan, sim):
+        self.pending = list(plan)
+        self.sim = sim  # libsumo module
+
+    def step(self, t: float) -> list:
+        done = []
+        while self.pending and self.pending[0]["depart"] <= t:
+            e = self.pending.pop(0)
+            self.sim.vehicle.add(e["id"], e["route"], typeID=e["type"], depart="now",
+                                 departLane="best", departSpeed="max")
+            done.append(e["id"])
+        return done

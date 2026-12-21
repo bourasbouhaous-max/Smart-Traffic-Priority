@@ -1,0 +1,7 @@
+# Placeholder. One experiment = one YAML + one seed.
+name: placeholder
+env_config: configs/env.yaml
+reward_config: configs/reward.yaml
+model: mlp                   # mlp | lstm | cfc | ltc
+seed: 0
+ppo: {}                      # filled in phase 4

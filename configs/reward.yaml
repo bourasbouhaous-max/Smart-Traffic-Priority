@@ -1,0 +1,12 @@
+# Reward weights and school windows (see CLAUDE.md "Reward").
+alpha: 1.0
+beta_amb: 10.0
+beta_off: 0.2
+beta_peak: 3.0
+lambda_switch: 0.05
+fairness_factor: 1.15        # FAILED if W_general > factor x fixed-time baseline
+ramp_minutes: 15             # ramps lie OUTSIDE the window: s rises before start, falls after end
+windows:                     # time of day, HH:MM (end < start means wraps past midnight)
+  - ["07:00", "08:30"]
+  - ["11:30", "12:30"]
+  - ["15:30", "16:30"]
