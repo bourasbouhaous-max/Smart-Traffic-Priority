@@ -60,3 +60,11 @@ def test_beta_bus_and_switch_penalty():
     assert beta_bus(3 * H, CFG) == pytest.approx(CFG["beta_off"])
     assert beta_bus(7.5 * H, CFG) == pytest.approx(CFG["beta_peak"])
     assert switch_penalty(2, CFG) == pytest.approx(2 * CFG["lambda_switch"])
+
+
+def test_ramps_are_outside_windows():
+    # Ramp-up happens BEFORE the window start, ramp-down AFTER the end; inside is full weight.
+    assert 0.0 < s_of_t(7 * H - 60, CFG) < 1.0
+    assert s_of_t(7 * H + 1, CFG) == 1.0
+    assert s_of_t(8.5 * H - 1, CFG) == 1.0
+    assert 0.0 < s_of_t(8.5 * H + 60, CFG) < 1.0

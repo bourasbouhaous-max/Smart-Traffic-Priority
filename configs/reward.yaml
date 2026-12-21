@@ -5,7 +5,9 @@ beta_off: 0.2
 beta_peak: 3.0
 lambda_switch: 0.05
 fairness_factor: 1.15        # FAILED if W_general > factor x fixed-time baseline
-ramp_minutes: 15             # ramps lie OUTSIDE the window: s rises before start, falls after end
+# DECISION: ramps lie OUTSIDE the window. s(t)=0 at start-ramp, rises (smoothstep) to 1 at
+# start, stays 1 until end, falls to 0 at end+ramp. Midpoints (start-ramp/2, end+ramp/2) = 0.5.
+ramp_minutes: 15
 windows:                     # time of day, HH:MM (end < start means wraps past midnight)
   - ["07:00", "08:30"]
   - ["11:30", "12:30"]

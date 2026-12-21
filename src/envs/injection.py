@@ -13,7 +13,8 @@ def plan_injections(seed: int, route_ids, reward_cfg, env_cfg, t_begin: float, t
     """Deterministic plan: [{id, type, route, depart}] sorted by depart. Same seed -> same plan."""
     inj = env_cfg["injection"]
     rng = random.Random(seed)
-    routes = sorted(route_ids)
+    bus_route = inj["bus_route"]
+    routes = sorted(r for r in route_ids if r != bus_route)  # ambulances never use the bus route
     plan = []
 
     # Ambulance: Poisson arrivals -> exponential inter-arrival, truncated (rejection) to the horizon.
@@ -24,7 +25,7 @@ def plan_injections(seed: int, route_ids, reward_cfg, env_cfg, t_begin: float, t
             if d <= latest:
                 break
         plan.append({"id": "amb_0", "type": rng.choice(inj["amb_types"]),
-                     "route": rng.choice(routes), "depart": round(d)})
+                     "route": rng.choice(routes), "depart": round(d), "dwell_s": 0.0})
 
     # School bus: uniform inside the first school window that overlaps the horizon.
     for a, b in parse_windows(reward_cfg):
@@ -32,7 +33,8 @@ def plan_injections(seed: int, route_ids, reward_cfg, env_cfg, t_begin: float, t
             lo, hi = max(a + k * DAY, t_begin), min(b + k * DAY, t_end - inj["bus_margin_s"])
             if hi > lo:
                 plan.append({"id": "bus_0", "type": rng.choice(inj["bus_types"]),
-                             "route": rng.choice(routes), "depart": round(rng.uniform(lo, hi))})
+                             "route": bus_route, "depart": round(rng.uniform(lo, hi)),
+                             "stop": inj["bus_stop_id"], "dwell_s": float(env_cfg["bus_stop_duration_s"])})
                 break
         else:
             continue
@@ -54,5 +56,7 @@ class Injector:
             e = self.pending.pop(0)
             self.sim.vehicle.add(e["id"], e["route"], typeID=e["type"], depart="now",
                                  departLane="best", departSpeed="max")
+            if e.get("stop"):
+                self.sim.vehicle.setBusStop(e["id"], e["stop"], duration=e["dwell_s"])
             done.append(e["id"])
         return done

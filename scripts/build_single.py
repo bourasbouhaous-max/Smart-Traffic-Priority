@@ -33,7 +33,8 @@ def build(force: bool = False) -> Path:
     out = scenarios_dir() / "single"
     out.mkdir(parents=True, exist_ok=True)
     net, rou, cfg = out / "single.net.xml", out / "single.rou.xml", out / "run.sumocfg"
-    if net.exists() and rou.exists() and cfg.exists() and not force:
+    add = out / "single.add.xml"
+    if net.exists() and rou.exists() and cfg.exists() and add.exists() and not force:
         return out
 
     n = env["network"]
@@ -59,13 +60,23 @@ def build(force: bool = False) -> Path:
             lines.append(f'    <route id="{rid}" edges="{src}{CENTER} {CENTER}{dst}"/>')
             flows.append(f'    <flow id="f_{src}_{dst}" type="car" route="{rid}" begin="{begin}" end="{end}" '
                          f'probability="{rate * tp[kind] / 3600.0:.6f}" departLane="best" departSpeed="max"/>')
+    # Dedicated school-bus route with a bus stop on its exit edge (general routes never stop).
+    bus = env["injection"]
+    bus_edge = f"{CENTER}{OPPOSITE[bus['bus_from']]}"
+    lines.append(f'    <route id="{bus["bus_route"]}" edges="{bus["bus_from"]}{CENTER} {bus_edge}"/>')
     lines += flows + ["</routes>", ""]
     rou.write_text("\n".join(lines))
+
+    add.write_text(f"""<additional>
+    <busStop id="{bus['bus_stop_id']}" lane="{bus_edge}_0" startPos="{bus['bus_stop_start_m']}" endPos="{bus['bus_stop_end_m']}"/>
+</additional>
+""")
 
     cfg.write_text(f"""<configuration>
     <input>
         <net-file value="single.net.xml"/>
         <route-files value="single.rou.xml"/>
+        <additional-files value="single.add.xml"/>
     </input>
     <time>
         <begin value="{begin}"/>

@@ -34,3 +34,12 @@ def test_different_seeds_differ():
 def test_no_bus_outside_windows():
     plan = plan_injections(0, ROUTES, RC, EC, 3 * 3600, 3 * 3600 + 1000)
     assert {e["id"] for e in plan} == {"amb_0"}
+
+
+def test_bus_plan_has_stop_and_dwell():
+    for seed in range(10):
+        plan = {e["id"]: e for e in plan_injections(seed, ROUTES + ["r_bus"], RC, EC, T0, T1)}
+        assert plan["bus_0"]["route"] == EC["injection"]["bus_route"]
+        assert plan["bus_0"]["dwell_s"] == EC["bus_stop_duration_s"] == 20
+        assert plan["amb_0"]["route"] != EC["injection"]["bus_route"]
+        assert plan["amb_0"]["dwell_s"] == 0.0
