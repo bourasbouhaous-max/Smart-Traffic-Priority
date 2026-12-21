@@ -18,21 +18,29 @@ from src.eval.metrics import episode_metrics, parse_tripinfo  # noqa: E402
 from src.utils.logging import CSVLogger  # noqa: E402
 from src.utils.paths import config_dir, results_dir  # noqa: E402
 
-FIELDS = ["controller", "seed", "amb_travel_time", "amb_delay", "amb_stops", "d_bus_in_window",
-          "d_bus_out_window", "w_general", "throughput", "n_switches"]
+FIELDS = ["mode", "controller", "seed", "n_amb", "amb_travel_time", "amb_delay", "amb_stops", "d_bus_in_window",
+          "d_bus_out_window", "w_general", "throughput", "n_switches", "v2x_sent", "v2x_received"]
 
 
-def evaluate(controller, seed, root=None, begin=None, end=None) -> dict:
-    env, rc = yaml.safe_load((config_dir() / "env.yaml").read_text()), load_reward_config()
+_FF = {}
+
+
+def evaluate(controller, seed, root=None, begin=None, end=None, env=None) -> dict:
+    env = env or yaml.safe_load((config_dir() / "env.yaml").read_text())
+    rc = load_reward_config()
     root = Path(root) if root else results_dir()
     out = root / controller / f"seed_{seed}"
-    plan, n_sw = run_episode(controller, seed, out, begin, end)
+    plan, n_sw, info = run_episode(controller, seed, out, begin, end, env)
     trips = parse_tripinfo(out / "tripinfo.xml")
     ff = {}
     for e in plan:
         stop = e.get("stop")
-        ff[e["id"]] = free_flow_duration(env, e["type"], e["route"], stop, e["dwell_s"], t0=begin)
-    row = {"controller": controller, "seed": seed, "n_switches": n_sw,
+        key = (e["type"], e["route"], stop, e["dwell_s"], begin)
+        if key not in _FF:
+            _FF[key] = free_flow_duration(env, e["type"], e["route"], stop, e["dwell_s"], t0=begin)
+        ff[e["id"]] = _FF[key]
+    row = {"mode": "v2x" if env["v2x"]["enabled"] else "oracle", "controller": controller, "seed": seed,
+           "n_switches": n_sw, **info,
            **episode_metrics(trips, plan, ff, rc)}
     with CSVLogger(out / "metrics.csv", FIELDS) as w:
         w.write(row)

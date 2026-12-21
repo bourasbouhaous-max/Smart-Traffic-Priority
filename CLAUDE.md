@@ -58,6 +58,13 @@ Per-lane or per-approach, normalized:
 - current phase (one-hot), time in phase, time of day (sin/cos)
 Feature list and normalization constants come from config.
 
+## V2X (src/envs/v2x.py, docs/v2x.md)
+- Application-layer V2I (CAM/BSM) abstraction over libsumo ground truth; config under `v2x:` in configs/env.yaml.
+- Ambulance and bus observation features (presence, distance, speed, lane, msg_age_s) come ONLY from the
+  V2X channel; no message = presence 0. `v2x.enabled: false` = oracle mode.
+- emergency_preemption triggers on V2I messages. Reward and published metrics stay ground truth (tripinfo).
+- Report every baseline/learned result in both modes (v2x, oracle). Full-stack co-simulation is future work.
+
 ## Models
 mlp | lstm | cfc | ltc (ncps), identical actor and critic heads.
 - Report parameter count and inference ms (CPU, batch 1) for every model.

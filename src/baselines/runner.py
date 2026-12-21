@@ -7,6 +7,7 @@ import yaml
 
 from src.baselines import make_controller
 from src.baselines.base import AmbObs, PhaseInfo, SignalSequencer, State, Topology, VehObs
+from src.envs.v2x import Truth, V2XChannel
 from src.envs.injection import Injector, load_route_ids, plan_injections
 from src.envs.reward import load_reward_config
 from src.utils.paths import config_dir, project_root
@@ -42,20 +43,24 @@ def build_topology() -> Topology:
     return Topology(tls, phases, lengths)
 
 
-def observe(topo, seq, t, prefix, lanes) -> State:
-    veh, amb = {e: [] for e in topo.approach_length}, []
+def observe(topo, seq, t, prefixes, lanes):
+    """General traffic from detectors (ground truth); special vehicles returned separately as Truth."""
+    veh, special = {e: [] for e in topo.approach_length}, []
     for vid in libsumo.vehicle.getIDList():
         road = libsumo.vehicle.getRoadID(vid)
         typ = libsumo.vehicle.getTypeID(vid)
+        is_special = typ.startswith(prefixes)
         if road in topo.approach_length:
             dist = topo.approach_length[road] - libsumo.vehicle.getLanePosition(vid)
-            veh[road].append(VehObs(vid, typ, dist, libsumo.vehicle.getSpeed(vid)))
-            if typ.startswith(prefix):
-                amb.append(AmbObs(vid, road, dist))
-        elif road.startswith(":") and typ.startswith(prefix):
-            amb.append(AmbObs(vid, None, 0.0))
+            speed = libsumo.vehicle.getSpeed(vid)
+            if is_special:
+                special.append(Truth(vid, typ, road, libsumo.vehicle.getLaneIndex(vid), dist, speed))
+            else:
+                veh[road].append(VehObs(vid, typ, dist, speed))
+        elif road.startswith(":") and is_special:
+            special.append(Truth(vid, typ, None, 0, 0.0, libsumo.vehicle.getSpeed(vid)))
     queues = {l: libsumo.lane.getLastStepHaltingNumber(l) for l in lanes}
-    return State(t, seq.phase, seq.time_in_phase, queues, veh, amb)
+    return State(t, seq.phase, seq.time_in_phase, queues, veh), special
 
 
 def apply(topo, cmd):
@@ -67,9 +72,9 @@ def apply(topo, cmd):
     libsumo.trafficlight.setPhaseDuration(topo.tls, HOLD_S)
 
 
-def run_episode(name, seed, out_dir, begin=None, end=None):
-    """One episode of controller `name`; returns (plan, n_switches). Writes out_dir/tripinfo.xml."""
-    env = yaml.safe_load((config_dir() / "env.yaml").read_text())
+def run_episode(name, seed, out_dir, begin=None, end=None, env=None):
+    """One episode of controller `name`; returns (plan, n_switches, info). Writes out_dir/tripinfo.xml."""
+    env = env or yaml.safe_load((config_dir() / "env.yaml").read_text())
     rc = load_reward_config()
     sc = ensure_single()
     t0 = env["begin_time"] if begin is None else begin
@@ -79,7 +84,7 @@ def run_episode(name, seed, out_dir, begin=None, end=None):
     seed_all(seed)
     plan = plan_injections(seed, load_route_ids(sc / "single.rou.xml"), rc, env, t0, t1)
     libsumo.start(["sumo", "-c", str(sc / "run.sumocfg"), "--begin", str(t0), "--end", str(t1 + 1),
-                   "--time-to-teleport", str(env["time_to_teleport"]),
+                   "--time-to-teleport", str(env["time_to_teleport"]), "--scale", str(env["demand_scale"]),
                    "--tripinfo-output", str(out_dir / "tripinfo.xml"),
                    "--no-step-log", "true", "--no-warnings", "true", *sumo_seed_args(seed)])
     try:
@@ -88,7 +93,8 @@ def run_episode(name, seed, out_dir, begin=None, end=None):
         ctrl = make_controller(name, topo, cc)
         ctrl.reset()
         seq = SignalSequencer(cc["min_green_s"], env["yellow_time"])
-        prefix = cc["emergency_preemption"]["emergency_prefix"]
+        amb_p, bus_p = cc["emergency_preemption"]["emergency_prefix"], cc["school_bus_prefix"]
+        channel = V2XChannel(env["v2x"], seed) if env["v2x"]["enabled"] else None
         lanes = sorted({l for p in topo.phases for m in p.movements for l in m})
         inj = Injector(plan, libsumo)
         apply(topo, ("green", 0))
@@ -96,9 +102,17 @@ def run_episode(name, seed, out_dir, begin=None, end=None):
         while libsumo.simulation.getTime() < t1:
             t = libsumo.simulation.getTime()
             inj.step(t)
+            state, special = observe(topo, seq, t, (amb_p, bus_p), lanes)
+            if channel:   # information only via the last received V2I message (+ its age)
+                channel.transmit(t, special)
+                obs = [(m.id, m.type, m.approach, m.dist, m.speed, m.lane, m.msg_age_s) for m in channel.observe(t)]
+            else:         # oracle: ground truth, zero age
+                obs = [(v.id, v.type, v.approach, v.dist, v.speed, v.lane, 0.0) for v in special]
+            state.ambulances = [AmbObs(i, a, d, sp, ln, ag) for i, ty, a, d, sp, ln, ag in obs if ty.startswith(amb_p)]
+            state.buses = [AmbObs(i, a, d, sp, ln, ag) for i, ty, a, d, sp, ln, ag in obs if ty.startswith(bus_p)]
             desired = seq.phase
             if not seq.in_yellow:
-                desired = ctrl.decide(observe(topo, seq, t, prefix, lanes))
+                desired = ctrl.decide(state)
             cmd = seq.update(desired)
             if cmd != last:
                 apply(topo, cmd)
@@ -106,4 +120,5 @@ def run_episode(name, seed, out_dir, begin=None, end=None):
             libsumo.simulation.step()
     finally:
         libsumo.close()
-    return plan, seq.switches
+    info = {"v2x_sent": channel.sent if channel else 0, "v2x_received": channel.received if channel else 0}
+    return plan, seq.switches, info

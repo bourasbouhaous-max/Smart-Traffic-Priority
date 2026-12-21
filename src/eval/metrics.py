@@ -27,21 +27,19 @@ NAN = math.nan
 
 
 def episode_metrics(trips: dict, plan: list, free_flow: dict, reward_cfg: dict, general_type="car") -> dict:
-    """All from tripinfo. free_flow: {vehicle id: lone-vehicle duration incl. its own dwell}."""
-    out = {"amb_travel_time": NAN, "amb_delay": NAN, "amb_stops": NAN,
-           "d_bus_in_window": NAN, "d_bus_out_window": NAN}
+    """All from tripinfo (ground truth). free_flow: {vehicle id: lone-vehicle duration incl. its own dwell}.
+    Ambulance metrics are per-episode means over ambulances that finished; n_amb counts those injected."""
+    out = {"n_amb": sum(e["id"].startswith("amb") for e in plan), "amb_travel_time": NAN, "amb_delay": NAN,
+           "amb_stops": NAN, "d_bus_in_window": NAN, "d_bus_out_window": NAN}
+    amb = [(e, trips[e["id"]]) for e in plan if e["id"].startswith("amb") and e["id"] in trips]
+    if amb:
+        out["amb_travel_time"] = sum(t["duration"] for _, t in amb) / len(amb)
+        out["amb_delay"] = sum(t["duration"] - free_flow[e["id"]] for e, t in amb) / len(amb)
+        out["amb_stops"] = sum(t["waitingCount"] for _, t in amb) / len(amb)
     for e in plan:
-        tr = trips.get(e["id"])
-        if tr is None:
-            continue
-        if e["id"].startswith("amb"):
-            out["amb_travel_time"] = tr["duration"]
-            out["amb_delay"] = tr["duration"] - free_flow[e["id"]]
-            out["amb_stops"] = tr["waitingCount"]
-        else:
-            d = bus_delay(tr["duration"], e["dwell_s"], free_flow[e["id"]] - e["dwell_s"])
-            key = "d_bus_in_window" if s_of_t(e["depart"], reward_cfg) >= 1.0 else "d_bus_out_window"
-            out[key] = d
+        if e["id"].startswith("bus") and e["id"] in trips:
+            d = bus_delay(trips[e["id"]]["duration"], e["dwell_s"], free_flow[e["id"]] - e["dwell_s"])
+            out["d_bus_in_window" if s_of_t(e["depart"], reward_cfg) >= 1.0 else "d_bus_out_window"] = d
     gen = [t["waitingTime"] for t in trips.values() if t.get("vType") == general_type]
     out["w_general"] = sum(gen) / len(gen) if gen else NAN
     out["throughput"] = len(gen)

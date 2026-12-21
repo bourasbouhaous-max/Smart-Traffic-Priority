@@ -40,9 +40,13 @@ class VehObs:
 
 @dataclass
 class AmbObs:
+    """Special-vehicle observation (ambulance or school bus); comes from V2X (or oracle)."""
     id: str
     approach: Optional[str]                    # incoming edge, or None while inside the junction
     dist: float
+    speed: float = 0.0
+    lane: int = 0
+    msg_age_s: float = 0.0
 
 
 @dataclass
@@ -51,8 +55,9 @@ class State:
     phase: int                                 # current (or just-left) green phase
     time_in_phase: float                       # s since this green started
     queues: Dict[str, int] = field(default_factory=dict)             # lane -> halting vehicles
-    vehicles: Dict[str, List[VehObs]] = field(default_factory=dict)  # incoming edge -> vehicles
-    ambulances: List[AmbObs] = field(default_factory=list)
+    vehicles: Dict[str, List[VehObs]] = field(default_factory=dict)  # incoming edge -> general vehicles (detectors)
+    ambulances: List[AmbObs] = field(default_factory=list)   # via V2X when enabled
+    buses: List[AmbObs] = field(default_factory=list)        # via V2X when enabled
 
 
 class Controller:
