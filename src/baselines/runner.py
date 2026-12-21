@@ -72,7 +72,7 @@ def apply(topo, cmd):
     libsumo.trafficlight.setPhaseDuration(topo.tls, HOLD_S)
 
 
-def run_episode(name, seed, out_dir, begin=None, end=None, env=None):
+def run_episode(name, seed, out_dir, begin=None, end=None, env=None, controller_factory=None):
     """One episode of controller `name`; returns (plan, n_switches, info). Writes out_dir/tripinfo.xml."""
     env = env or yaml.safe_load((config_dir() / "env.yaml").read_text())
     rc = load_reward_config()
@@ -90,7 +90,7 @@ def run_episode(name, seed, out_dir, begin=None, end=None, env=None):
     try:
         topo = build_topology()
         cc = env["controllers"]
-        ctrl = make_controller(name, topo, cc)
+        ctrl = controller_factory(topo, cc) if controller_factory else make_controller(name, topo, cc)
         ctrl.reset()
         seq = SignalSequencer(cc["min_green_s"], env["yellow_time"])
         amb_p, bus_p = cc["emergency_preemption"]["emergency_prefix"], cc["school_bus_prefix"]

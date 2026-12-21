@@ -25,12 +25,16 @@ FIELDS = ["mode", "controller", "seed", "n_amb", "amb_travel_time", "amb_delay",
 _FF = {}
 
 
-def evaluate(controller, seed, root=None, begin=None, end=None, env=None) -> dict:
+def evaluate(controller, seed, root=None, begin=None, end=None, env=None, checkpoint=None) -> dict:
     env = env or yaml.safe_load((config_dir() / "env.yaml").read_text())
     rc = load_reward_config()
     root = Path(root) if root else results_dir()
     out = root / controller / f"seed_{seed}"
-    plan, n_sw, info = run_episode(controller, seed, out, begin, end, env)
+    factory = None
+    if checkpoint:
+        from src.eval.learned import LearnedController
+        factory = lambda topo, cc: LearnedController(topo, cc, env, rc, checkpoint)
+    plan, n_sw, info = run_episode(controller, seed, out, begin, end, env, factory)
     trips = parse_tripinfo(out / "tripinfo.xml")
     ff = {}
     for e in plan:
@@ -49,9 +53,11 @@ def evaluate(controller, seed, root=None, begin=None, end=None, env=None) -> dic
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--controller", required=True, choices=NAMES)
+    ap.add_argument("--controller", required=True,
+                    help=f"one of {NAMES}, or a label when --checkpoint is given (learned policy)")
+    ap.add_argument("--checkpoint", help="model.pt from scripts/train.py")
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--begin", type=float)
     ap.add_argument("--end", type=float)
     a = ap.parse_args()
-    print(evaluate(a.controller, a.seed, begin=a.begin, end=a.end))
+    print(evaluate(a.controller, a.seed, begin=a.begin, end=a.end, checkpoint=a.checkpoint))

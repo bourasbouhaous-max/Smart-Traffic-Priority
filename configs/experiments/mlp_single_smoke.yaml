@@ -1,0 +1,26 @@
+# Smoke training: ~50k env steps on the single intersection (calibrated demand from configs/env.yaml).
+name: mlp_single_smoke
+env_config: configs/env.yaml
+reward_config: configs/reward.yaml
+env:
+  obs_source: v2x               # v2x | oracle
+  episode_s: 1800               # training episode length (06:45-07:15, includes the school-window ramp)
+model: {core: mlp, hidden: 32, enc_dim: 32, head_hidden: 64, dt_ref_s: 5.0}
+ppo:
+  total_timesteps: 50000
+  num_envs: 4
+  num_steps: 128
+  lr: 1.0e-3
+  anneal_lr: true
+  gamma: 0.97
+  gae_lambda: 0.95
+  update_epochs: 4
+  num_minibatches: 2
+  clip_coef: 0.2
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  norm_adv: true
+  reward_scale: 0.01            # reward ~ -10 per step; keeps value targets O(1) so the policy gradient is not drowned
+  reset_state_per_segment: true # CLAUDE.md rule
+torch_threads: 2
