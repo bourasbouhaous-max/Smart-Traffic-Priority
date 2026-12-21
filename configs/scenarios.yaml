@@ -1,0 +1,37 @@
+# Scenario registry. Paths are relative to the wheel's sumo_rl/nets/ or to scenarios/.
+source:
+  repo: LucasAlegre/sumo-rl
+  commit: f2d1d871ca79febb9a60b2b64fec2f9c6470e129   # tag v1.4.5, matches pinned wheel
+  license: MIT
+  raw_url: https://raw.githubusercontent.com/{repo}/{commit}/sumo_rl/nets/{subdir}/{file}
+scenarios:
+  single:
+    origin: local            # ours, built in phase 1 under scenarios/single/
+    dir: single
+    net: single.net.xml
+    routes: single.rou.xml
+    use: [train, eval]
+  grid4x4:
+    origin: resco
+    subdir: RESCO/grid4x4
+    net: grid4x4.net.xml
+    routes: grid4x4_1.rou.xml
+    use: [train, eval]
+  arterial4x4:
+    origin: resco
+    subdir: RESCO/arterial4x4
+    net: arterial4x4.net.xml
+    routes: arterial4x4_1.rou.xml
+    use: [train, eval]
+  cologne8:
+    origin: resco
+    subdir: RESCO/cologne8
+    net: cologne8.net.xml
+    routes: cologne8.rou.xml
+    use: [train, eval]
+  ingolstadt7:
+    origin: resco
+    subdir: RESCO/ingolstadt7
+    net: ingolstadt7.net.xml
+    routes: ingolstadt7.rou.xml
+    use: [zero_shot]         # RESERVED: never for training

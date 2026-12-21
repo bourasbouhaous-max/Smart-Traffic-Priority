@@ -1,0 +1,14 @@
+eclipse-sumo==1.29.0.1
+traci==1.29.0
+libsumo==1.29.0.1
+gymnasium==1.4.0
+numpy==2.5.5
+pandas==3.1.2
+pyyaml==6.0.5
+matplotlib==3.11.2
+pytest==9.2.0
+tqdm==4.70.2
+tensorboard==2.22.0
+ncps==1.0.1
+sumo-rl==1.4.5
+pettingzoo==1.28.0
